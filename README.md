@@ -59,3 +59,27 @@ Di dalam menu ada tab **Dukung Pengembang** bila kamu terbantu dan ingin menduku
 ---
 
 ARJANA WiFi — Isolir Pelanggan untuk OpenWrt.
+
+## Tampilan
+
+Screenshot berikut memakai data contoh.
+
+### Halaman Utama
+
+![Halaman Utama Isolir Pelanggan](screenshots/01-halaman-utama.png)
+
+### Trafik Realtime
+
+![Trafik Realtime dengan spedometer Download dan Upload](screenshots/02-trafik-realtime.png)
+
+### Daftar Pelanggan per Rumah
+
+![Daftar Pelanggan per Rumah dengan jatuh tempo dan status lunas](screenshots/03-daftar-pelanggan.png)
+
+### Pengaturan & Backup
+
+![Pengaturan dan Backup Isolir Pelanggan](screenshots/04-pengaturan-backup.png)
+
+### Dukung Pengembang
+
+![Tab Dukung Pengembang](screenshots/05-dukung-pengembang.png)
