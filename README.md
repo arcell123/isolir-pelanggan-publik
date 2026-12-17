@@ -46,6 +46,7 @@ Dibuat untuk pengelola WiFi RT/RW Net yang melayani pelanggan rumahan dari satu 
 
 | File | Untuk router |
 |---|---|
+| `install.sh` | Installer dari terminal, otomatis sesuai arsitektur router |
 | `isolir-x86-v70.ipk` | x86_64 (mis. mini PC Lenovo) — terbaru |
 | `isolir-hg680p-v70.ipk` | aarch64_generic (mis. STB HG680P) — terbaru |
 | `isolir-x86-v69.ipk` | x86_64 — versi sebelumnya |
@@ -53,7 +54,37 @@ Dibuat untuk pengelola WiFi RT/RW Net yang melayani pelanggan rumahan dari satu 
 
 Kedua paket berisi data kosong: tanpa pelanggan, kelompok, perangkat, MAC, nomor WA, maupun limit. Riwayat kuota dan riwayat speedtest juga kosong.
 
-## Cara pasang
+## Instalasi dari Terminal (otomatis sesuai arsitektur)
+
+Cara paling mudah: jalankan satu perintah di terminal OpenWrt (SSH). **Arsitektur router terdeteksi otomatis** dan file `.ipk` yang cocok dipilih sendiri — kamu tidak perlu memilih manual antara x86_64 dan aarch64_generic (STB HG680P). Installer mengambil Release terbaru dari GitHub, memverifikasi SHA-256, lalu memasangnya dengan opkg. Data pelanggan tetap utuh.
+
+Install (tanpa argumen tampil menu pilihan; di terminal non-interaktif langsung install):
+
+```sh
+wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh
+```
+
+Perintah langsung tanpa menu:
+
+```sh
+# Install
+wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s install
+
+# Update ke Release terbaru, data pelanggan utuh
+wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s update
+
+# Reinstall (uninstall lalu install lagi)
+wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s reinstall
+
+# Uninstall (data konfigurasi tidak dihapus paksa)
+wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s uninstall
+```
+
+Sesudah selesai, tutup tab LuCI lalu buka lagi, masuk ke **Network → Isolir Pelanggan**.
+
+Catatan: bila `wget` di router gagal karena sertifikat TLS (paket ca-bundle tidak terpasang), tambahkan `--no-check-certificate` pada perintah wget di atas; file `.ipk` tetap diverifikasi SHA-256 terhadap digest GitHub oleh installer. Arsitektur selain x86_64 dan aarch64_generic belum ada paketnya, installer akan berhenti dengan keterangan jujur.
+
+## Cara pasang manual
 
 1. **Backup dulu** data router kamu sebelum memasang.
 2. Salin file `.ipk` yang sesuai arsitektur router ke router, lalu pasang dengan opkg:
