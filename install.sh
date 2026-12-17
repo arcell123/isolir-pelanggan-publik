@@ -24,6 +24,11 @@
 # tetap utuh karena file konfigurasi (conffiles)
 # dipertahankan opkg. Gagal unduh/SHA/opkg: berhenti dan
 # versi lama tetap jalan. Aman dijalankan berulang.
+# Bila versi paket sama (opkg menjawab "up to date"
+# sehingga postinst tidak jalan lagi), logo shortcut
+# atas dipasang ulang memakai navbar-shortcut.sh milik
+# isolir yang idempoten; --force-reinstall hanya dipakai
+# bila skrip itu hilang atau gagal dijalankan.
 #
 # Hanya memakai wget + opkg bawaan OpenWrt (ash/BusyBox).
 # Bahan yang dibutuhkan installer + isolir (wget-ssl,
@@ -51,6 +56,7 @@ TTY_DEV="${ISOLIR_INSTALLER_TTY:-/dev/tty}"
 DEPS="${ISOLIR_INSTALLER_DEPS:-wget:wget-ssl sha256sum:coreutils-sha256sum jsonfilter:jsonfilter nft:nftables ip:ip-full uhttpd:uhttpd base64:coreutils-base64}"
 CA_FILE="${ISOLIR_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}"
 LUCI_DIR="${ISOLIR_LUCI_DIR:-/usr/lib/lua/luci}"
+NAVBAR_SHORTCUT="${ISOLIR_NAVBAR_SHORTCUT:-/usr/lib/isolir/navbar-shortcut.sh}"
 
 TAG=""; ASSET=""; DL_URL=""; DIGEST=""; ARCH=""
 TMP_JSON=""; TMP_IPK=""; TTY_OK=0
@@ -302,6 +308,59 @@ fetch_release() {
     rm -f "$TMP_JSON"; TMP_JSON=""
 }
 
+# --- logo shortcut atas saat versi paket sama ---
+# opkg menjawab "up to date" dan postinst tidak jalan
+# lagi, jadi shortcut yang sebelumnya gagal ditulis
+# tidak akan terpasang sendiri. Jalankan ulang skrip
+# shortcut milik isolir (idempoten, tidak menyentuh
+# data pelanggan). --force-reinstall .ipk yang sama
+# hanya cadangan bila skrip itu hilang/gagal jalan,
+# karena postinst juga me-restart layanan isolir.
+# Kembali 0 bila shortcut terpasang, 1 bila tetap gagal
+# (dilaporkan jujur, paketnya sendiri tetap terpasang).
+ensure_top_shortcut() {
+    say "Versi paket sama, postinst tidak jalan lagi. Memasang ulang logo shortcut atas..."
+    if [ -x "$NAVBAR_SHORTCUT" ]; then
+        _slog=$("$NAVBAR_SHORTCUT" 2>&1); _src=$?
+        [ -n "$_slog" ] && printf '%s\n' "$_slog"
+        case "$_slog" in
+            *"OK: "*)
+                say "Logo shortcut atas terpasang."
+                return 0
+                ;;
+        esac
+        if [ "$_src" = "0" ]; then
+            # Skrip jalan tetapi shortcut dilewati (mis.
+            # tema LuCI tidak dikenal); memasang ulang
+            # paket yang sama tidak akan mengubah hasil.
+            err "PERINGATAN: logo shortcut atas tetap belum terpasang. Menu Isolir Pelanggan tetap ada di Network > Isolir Pelanggan."
+            return 1
+        fi
+        err "Skrip logo shortcut atas gagal dijalankan."
+    else
+        err "Skrip logo shortcut atas tidak ditemukan."
+    fi
+    if [ -z "$TMP_IPK" ] || [ ! -f "$TMP_IPK" ]; then
+        err "PERINGATAN: logo shortcut atas tetap belum terpasang. Jalankan perintah update supaya paket dipasang ulang. Menu Isolir Pelanggan tetap ada di Network > Isolir Pelanggan."
+        return 1
+    fi
+    say "Mencoba memasang ulang paket dengan --force-reinstall..."
+    _flog=$(opkg install --force-reinstall "$TMP_IPK" 2>&1); _frc=$?
+    [ -n "$_flog" ] && printf '%s\n' "$_flog"
+    if [ "$_frc" != "0" ]; then
+        err "PERINGATAN: pemasangan ulang paket gagal, logo shortcut atas tetap belum terpasang. Menu Isolir Pelanggan tetap ada di Network > Isolir Pelanggan."
+        return 1
+    fi
+    case "$_flog" in
+        *PERINGATAN:*shortcut*|*"Shortcut atas dilewati"*)
+            err "PERINGATAN: logo shortcut atas tetap belum terpasang. Menu Isolir Pelanggan tetap ada di Network > Isolir Pelanggan."
+            return 1
+            ;;
+    esac
+    say "Logo shortcut atas terpasang."
+    return 0
+}
+
 # --- pasang .ipk Release terbaru ---
 install_latest() {
     ensure_deps
@@ -338,13 +397,23 @@ install_latest() {
     printf '%s\n' "$_log"
     [ "$_rc" = "0" ] || \
         die "opkg gagal memasang $TAG. Pemasangan dibatalkan, versi lama tetap jalan."
+    _shortcut_warn=0
+    case "$_log" in
+        *"is up to date"*)
+            ensure_top_shortcut || _shortcut_warn=1
+            ;;
+    esac
     rm -f "$TMP_IPK"; TMP_IPK=""
     # Menu LuCI baru harus terbaca tanpa sisa cache lama.
     rm -f /tmp/luci-indexcache /tmp/luci-indexcache.* 2>/dev/null
     rm -rf /tmp/luci-modulecache 2>/dev/null
     _ver=$(installed_version)
     say ""
-    say "SELESAI. Isolir Pelanggan $TAG terpasang${_ver:+ (paket versi $_ver)}."
+    if [ "$_shortcut_warn" = "1" ]; then
+        say "SELESAI DENGAN PERINGATAN. Isolir Pelanggan $TAG terpasang${_ver:+ (paket versi $_ver)}, tetapi logo shortcut atas tetap belum terpasang."
+    else
+        say "SELESAI. Isolir Pelanggan $TAG terpasang${_ver:+ (paket versi $_ver)}."
+    fi
     say "Tutup tab LuCI lalu buka lagi, masuk ke Network > Isolir Pelanggan."
     say "Data pelanggan tetap utuh."
 }
@@ -352,6 +421,11 @@ install_latest() {
 do_install() {
     if is_installed; then
         say "Isolir Pelanggan sudah terpasang (paket versi $(installed_version))."
+        # Versi sama: postinst tidak jalan lagi, jadi
+        # pastikan logo shortcut atas tetap terpasang
+        # tanpa mengunduh paket.
+        ensure_deps
+        ensure_top_shortcut || true
         say "Untuk memasang Release terbaru, jalankan perintah update:"
         say "  wget -O - https://raw.githubusercontent.com/$REPO/main/install.sh | sh -s update"
         return 0
