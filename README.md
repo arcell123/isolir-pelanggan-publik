@@ -8,6 +8,7 @@ Dibuat untuk pengelola WiFi RT/RW Net yang melayani pelanggan rumahan dari satu 
 
 - **Trafik LAN br-lan masuk otomatis ke Total Global** — trafik keseluruhan interface **br-lan** (seperti vnStat) dijumlahkan otomatis ke semua lini Ringkasan Pemakaian Kuota dan Riwayat Total Global, jadi totalnya cocok dengan vnStat. Tampilan utama bersih tanpa tulisan br-lan; riwayat per pelanggan tetap bersih, tidak tercampur. Hitungan mulai sejak fitur ini pertama terpasang, tanpa mengubah riwayat lama.
 - **Sub menu khusus br-lan** — di pilihan periode Riwayat Total Global, sesudah **Per Tahun** ada pilihan **br-lan** berisi rekap khusus sisa trafik br-lan saja dalam 2 tabel: **Per Hari** tanggal 1 sampai akhir bulan ini dengan **Sub Total** di bawahnya, dan **Per Bulan** 12 bulan dengan **Sub Total** di bawahnya (sekaligus total 1 tahun).
+- **Update Otomatis jalan di latar belakang tanpa timeout** — unduhan `.ipk` dan pemasangan opkg tidak lagi ditahan dalam satu permintaan browser, jadi tidak gagal "XHR request timed out" di koneksi lambat. Prosesnya berjalan di latar belakang router, panel menampilkan statusnya (memeriksa, mengunduh, memverifikasi SHA-256, memasang) sampai selesai atau gagal beserta sebabnya; data pelanggan tetap utuh, dan bila gagal versi lama tetap jalan.
 - **Keterangan versi v71** tampil di judul menu.
 
 ## Pembaruan v70
