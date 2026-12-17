@@ -58,6 +58,8 @@ Kedua paket berisi data kosong: tanpa pelanggan, kelompok, perangkat, MAC, nomor
 
 Cara paling mudah: jalankan satu perintah di terminal OpenWrt (SSH). **Arsitektur router terdeteksi otomatis** dan file `.ipk` yang cocok dipilih sendiri — kamu tidak perlu memilih manual antara x86_64 dan aarch64_generic (STB HG680P). Installer mengambil Release terbaru dari GitHub, memverifikasi SHA-256, lalu memasangnya dengan opkg. Data pelanggan tetap utuh.
 
+Setiap perintah di bawah ini ada di kotak kodenya sendiri: ketuk atau arahkan kursor ke pojok kanan atas kotak perintah, lalu ketuk **tombol salin** yang muncul di sana — perintah tersalin bersih dan siap ditempel di terminal.
+
 Install (tanpa argumen tampil menu pilihan; di terminal non-interaktif langsung install):
 
 ```sh
@@ -66,17 +68,27 @@ wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/ma
 
 Perintah langsung tanpa menu:
 
+Install:
+
 ```sh
-# Install
 wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s install
+```
 
-# Update ke Release terbaru, data pelanggan utuh
+Update ke Release terbaru, data pelanggan utuh:
+
+```sh
 wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s update
+```
 
-# Reinstall (uninstall lalu install lagi)
+Reinstall (uninstall lalu install lagi):
+
+```sh
 wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s reinstall
+```
 
-# Uninstall (data konfigurasi tidak dihapus paksa)
+Uninstall (data konfigurasi tidak dihapus paksa):
+
+```sh
 wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s uninstall
 ```
 
@@ -99,7 +111,11 @@ Catatan: bila `wget` di router gagal karena sertifikat TLS (paket ca-bundle tida
 
 Catatan: memasang paket ini di router yang sudah punya data Isolir Pelanggan **tidak menghapus data lama**, karena file konfigurasi dipertahankan. Untuk memulai dari nol, gunakan menu Reset Seluruh Data di dalam Isolir Pelanggan.
 
-Untuk menghapus: `opkg remove isolasi`.
+Untuk menghapus:
+
+```sh
+opkg remove isolasi
+```
 
 ## Speedtest
 
