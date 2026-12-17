@@ -28,7 +28,7 @@
 # Hanya memakai wget + opkg bawaan OpenWrt (ash/BusyBox).
 # Bahan yang dibutuhkan installer + isolir (wget-ssl,
 # ca-bundle, jsonfilter, sha256sum, nftables, ip-full,
-# uhttpd, luci-base) diperiksa dulu sebelum memasang;
+# uhttpd, luci-base, coreutils-base64 untuk logo shortcut) diperiksa dulu sebelum memasang;
 # yang belum ada diunduh dan dipasang otomatis dengan
 # opkg update + opkg install, hanya yang kurang saja.
 # Bila bahan gagal dipasang (mis. tidak ada internet
@@ -48,7 +48,7 @@ RELEASE_FILE="${ISOLIR_RELEASE_FILE:-/etc/openwrt_release}"
 TTY_DEV="${ISOLIR_INSTALLER_TTY:-/dev/tty}"
 # Bahan yang dibutuhkan: pasangan perintah:paket opkg.
 # Hanya yang perintahnya belum ada yang dipasang.
-DEPS="${ISOLIR_INSTALLER_DEPS:-wget:wget-ssl sha256sum:coreutils-sha256sum jsonfilter:jsonfilter nft:nftables ip:ip-full uhttpd:uhttpd}"
+DEPS="${ISOLIR_INSTALLER_DEPS:-wget:wget-ssl sha256sum:coreutils-sha256sum jsonfilter:jsonfilter nft:nftables ip:ip-full uhttpd:uhttpd base64:coreutils-base64}"
 CA_FILE="${ISOLIR_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}"
 LUCI_DIR="${ISOLIR_LUCI_DIR:-/usr/lib/lua/luci}"
 
@@ -123,6 +123,14 @@ check_env() {
     # oleh ensure_deps sebelum memasang.
 }
 
+# base64 dipakai menulis logo shortcut atas; perintahnya
+# bisa ada tetapi tidak bisa decode (mis. applet BusyBox
+# mati / hanya openssl), jadi diuji fungsinya, bukan
+# hanya keberadaannya.
+base64_works() {
+    [ "$(printf 'aGk=' | base64 -d 2>/dev/null)" = "hi" ]
+}
+
 # --- bahan yang dibutuhkan ---
 # Periksa bahan installer + isolir; yang belum ada
 # diunduh dan dipasang otomatis (opkg update lalu
@@ -132,8 +140,12 @@ ensure_deps() {
     _missing=""
     for _pair in $DEPS; do
         _cmd=${_pair%%:*}; _pkg=${_pair##*:}
-        command -v "$_cmd" >/dev/null 2>&1 || \
-            _missing="$_missing $_pkg"
+        if [ "$_cmd" = "base64" ]; then
+            base64_works || _missing="$_missing $_pkg"
+        else
+            command -v "$_cmd" >/dev/null 2>&1 || \
+                _missing="$_missing $_pkg"
+        fi
     done
     # Sertifikat TLS untuk mengunduh dari GitHub.
     [ -e "$CA_FILE" ] || _missing="$_missing ca-bundle"
@@ -158,8 +170,13 @@ ensure_deps() {
     # Pastikan perintahnya benar-benar ada sesudah dipasang.
     for _pair in $DEPS; do
         _cmd=${_pair%%:*}; _pkg=${_pair##*:}
-        command -v "$_cmd" >/dev/null 2>&1 || \
-            die "bahan $_pkg sudah dipasang tetapi perintah $_cmd tetap tidak ada. Pemasangan dibatalkan, versi lama tetap jalan."
+        if [ "$_cmd" = "base64" ]; then
+            base64_works || \
+                die "bahan $_pkg sudah dipasang tetapi perintah $_cmd tetap tidak bisa decode. Pemasangan dibatalkan, versi lama tetap jalan."
+        else
+            command -v "$_cmd" >/dev/null 2>&1 || \
+                die "bahan $_pkg sudah dipasang tetapi perintah $_cmd tetap tidak ada. Pemasangan dibatalkan, versi lama tetap jalan."
+        fi
     done
     say "Bahan lengkap, lanjut memasang Isolir Pelanggan."
 }
