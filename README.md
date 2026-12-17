@@ -15,6 +15,12 @@ Dibuat untuk pengelola WiFi RT/RW Net yang melayani pelanggan rumahan dari satu 
 - **Daftar kelompok pelanggan dan Belum Dikelompokkan** tanpa geser kanan-kiri, pas selebar layar.
 - Keterangan penjelasan panjang dihilangkan, tombol Lihat Riwayat dan Tutup Ranking berwarna hitam.
 - Tombol **Reset Statistik** pindah ke Pengaturan & Backup, di atas Backup Export/Import. Keterangan Deteksi Perangkat Otomatis dihilangkan.
+- **Periksa Update + Update Otomatis dari GitHub** — label kecil merah Periksa Update di sebelah keterangan versi, mirip Bandix. Router mengecek Release terbaru hanya saat tombol ditekan, tanpa polling. Bila ada versi baru, tombol Update Otomatis mengunduh `.ipk` sesuai arsitektur router, memverifikasi SHA-256, lalu memasangnya dengan opkg; data pelanggan tetap utuh, dan bila unduhan atau pemasangan gagal update dibatalkan dan versi lama tetap jalan.
+- **Speedtest tiga sumber jalan di router** — pilihan Sumber Speedtest: **Ookla**, **Google M-Lab**, dan **LibreSpeed**, selalu terlihat walau panel tertutup. Semuanya mengukur dari router, bukan dari HP, dengan gauge, tombol Tes Lagi sesudah selesai, dan riwayat hasil. Hasil Google M-Lab dipublikasikan terbuka oleh Measurement Lab termasuk alamat IP. Server publik LibreSpeed terdekat bisa jauh, jadi hasilnya bisa jauh lebih rendah dari Ookla/M-Lab.
+- **Riwayat speedtest berkelompok per sumber** — kelompok Ookla, Google M-Lab, dan LibreSpeed terpisah, masing-masing per halaman 5 hasil.
+- **Live Trafik + Ranking bisa pinch zoom in/out**, geser kanan-kiri, dan kolom nama perangkat beku di kiri (di Ranking nomor + nama), latar kolom beku natural mengikuti tema terang/gelap. Mode desktop fungsinya sama seperti mode HP.
+- **Tabel kuota pas selebar layar** pada browser 100% mode HP: legenda Download tidak terpotong, bar Upload/Download rapi di dalam kolomnya.
+- Perbaikan tampilan tema Argon mode desktop: sidebar tidak lagi menimpa isi menu Isolir Pelanggan saat pertama dibuka.
 - Data tetap sama, dari satu database kanonis yang sama.
 
 ## Fitur utama
@@ -28,7 +34,8 @@ Dibuat untuk pengelola WiFi RT/RW Net yang melayani pelanggan rumahan dari satu 
 - **Global Limit** — batas speed untuk semua perangkat pada jam dan hari tertentu; perangkat beraturan gerigi memakai aturan per perangkatnya, dan ada pengecualian per perangkat.
 - **Trafik Realtime** — pemakaian per perangkat diperbarui tiap detik, grafik 10 menit, dan spedometer Download/Upload.
 - **Riwayat kuota** per jam, harian, bulanan, dan tahunan dari satu database yang sama, plus Ringkasan Pemakaian Kuota gaya vnStat.
-- **Speedtest Ookla** dari panel, memakai engine resmi speedtest di router, dengan pilihan server manual dan riwayat hasil.
+- **Speedtest tiga sumber** dari panel, semuanya jalan di router: Ookla (engine resmi, pilihan server manual), Google M-Lab (klien resmi ndt7-client), dan LibreSpeed (klien resmi librespeed-cli), dengan riwayat hasil berkelompok per sumber.
+- **Periksa Update + Update Otomatis** dari Release GitHub, sekali klik, data pelanggan tetap utuh.
 - **Deteksi perangkat baru otomatis** — perangkat baru masuk ke Belum Dikelompokkan untuk ditempatkan manual.
 - **MAC adalah identitas** — bila IP perangkat berubah, IP terbaru mengikuti MAC yang sama secara otomatis, dengan catatan kecil di baris perangkat.
 - **Backup Export/Import** seluruh data dalam satu file JSON (gabung atau timpa).
@@ -65,7 +72,13 @@ Untuk menghapus: `opkg remove isolasi`.
 
 ## Speedtest
 
-Panel Speedtest memakai engine resmi Ookla. Saat paket dipasang, bila router sudah punya `/usr/bin/speedtest`, file itu disalin menjadi milik Isolir Pelanggan, jadi menghapus speedtest bawaan terminal sesudahnya tidak mengganggu panel. Bila engine asli tidak ada di router, panel menampilkan keterangan error apa adanya.
+Panel Speedtest punya tiga sumber yang semuanya jalan di router:
+
+- **Ookla** — memakai engine resmi Ookla. Saat paket dipasang, bila router sudah punya `/usr/bin/speedtest`, file itu disalin menjadi milik Isolir Pelanggan, jadi menghapus speedtest bawaan terminal sesudahnya tidak mengganggu panel. Bila engine asli tidak ada di router, panel menampilkan keterangan error apa adanya.
+- **Google M-Lab** — memakai klien resmi Measurement Lab ndt7-client yang sudah termasuk di paket sesuai arsitektur router. Server dipilih otomatis yang terdekat. Hasil pengujian dipublikasikan terbuka oleh Measurement Lab, termasuk alamat IP.
+- **LibreSpeed** — memakai klien resmi librespeed-cli yang sudah termasuk di paket sesuai arsitektur router. Server publik terdekat dipilih otomatis; server itu bisa jauh dari lokasi kamu, jadi hasilnya bisa jauh lebih rendah dari Ookla dan Google M-Lab.
+
+Riwayat hasil speedtest dikelompokkan terpisah per sumber, per halaman 5 hasil.
 
 ## Dukung pengembang
 
