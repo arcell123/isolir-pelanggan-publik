@@ -26,10 +26,18 @@
 # versi lama tetap jalan. Aman dijalankan berulang.
 #
 # Hanya memakai wget + opkg bawaan OpenWrt (ash/BusyBox).
-# Bila wget gagal karena sertifikat TLS (ca-bundle tidak
-# terpasang), unduhan dicoba lagi dengan
-# --no-check-certificate dan diberi peringatan; file .ipk
-# tetap diverifikasi SHA-256 terhadap digest GitHub.
+# Bahan yang dibutuhkan installer + isolir (wget-ssl,
+# ca-bundle, jsonfilter, sha256sum, nftables, ip-full,
+# uhttpd, luci-base) diperiksa dulu sebelum memasang;
+# yang belum ada diunduh dan dipasang otomatis dengan
+# opkg update + opkg install, hanya yang kurang saja.
+# Bila bahan gagal dipasang (mis. tidak ada internet
+# atau feed tidak cocok), pemasangan berhenti dengan
+# pesan jujur dan versi lama tetap jalan.
+# Bila wget tetap gagal karena sertifikat TLS, unduhan
+# dicoba lagi dengan --no-check-certificate dan diberi
+# peringatan; file .ipk tetap diverifikasi SHA-256
+# terhadap digest GitHub.
 # ============================================================
 
 REPO="arcell123/isolir-pelanggan-publik"
@@ -38,6 +46,11 @@ PKG="isolasi"
 UA="Isolir-Pelanggan-installer"
 RELEASE_FILE="${ISOLIR_RELEASE_FILE:-/etc/openwrt_release}"
 TTY_DEV="${ISOLIR_INSTALLER_TTY:-/dev/tty}"
+# Bahan yang dibutuhkan: pasangan perintah:paket opkg.
+# Hanya yang perintahnya belum ada yang dipasang.
+DEPS="${ISOLIR_INSTALLER_DEPS:-wget:wget-ssl sha256sum:coreutils-sha256sum jsonfilter:jsonfilter nft:nftables ip:ip-full uhttpd:uhttpd}"
+CA_FILE="${ISOLIR_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+LUCI_DIR="${ISOLIR_LUCI_DIR:-/usr/lib/lua/luci}"
 
 TAG=""; ASSET=""; DL_URL=""; DIGEST=""; ARCH=""
 TMP_JSON=""; TMP_IPK=""; TTY_OK=0
@@ -106,8 +119,49 @@ check_env() {
         die "jalankan sebagai root di terminal OpenWrt."
     command -v opkg >/dev/null 2>&1 || \
         die "opkg tidak ditemukan. Skrip ini untuk OpenWrt dengan opkg."
-    command -v wget >/dev/null 2>&1 || \
-        die "wget tidak ditemukan. Pasang dulu: opkg update && opkg install wget-ssl"
+    # wget dan bahan lain yang kurang dipasang otomatis
+    # oleh ensure_deps sebelum memasang.
+}
+
+# --- bahan yang dibutuhkan ---
+# Periksa bahan installer + isolir; yang belum ada
+# diunduh dan dipasang otomatis (opkg update lalu
+# opkg install bahan yang kurang saja). Gagal pasang
+# bahan: berhenti jujur, versi lama tetap jalan.
+ensure_deps() {
+    _missing=""
+    for _pair in $DEPS; do
+        _cmd=${_pair%%:*}; _pkg=${_pair##*:}
+        command -v "$_cmd" >/dev/null 2>&1 || \
+            _missing="$_missing $_pkg"
+    done
+    # Sertifikat TLS untuk mengunduh dari GitHub.
+    [ -e "$CA_FILE" ] || _missing="$_missing ca-bundle"
+    # Menu Isolir Pelanggan tampil di LuCI.
+    [ -d "$LUCI_DIR" ] || _missing="$_missing luci-base"
+    if [ -z "$_missing" ]; then
+        say "Bahan yang dibutuhkan sudah lengkap."
+        return 0
+    fi
+    say "Bahan yang belum ada di router ini:$_missing"
+    say "Mengunduh dan memasang bahan yang kurang otomatis..."
+    if ! opkg update; then
+        die "gagal opkg update, bahan$_missing tidak bisa dipasang. Cek koneksi internet dan feed opkg router, lalu coba lagi. Pemasangan dibatalkan, versi lama tetap jalan."
+    fi
+    for _pkg in $_missing; do
+        say "Memasang bahan: $_pkg"
+        if ! opkg install "$_pkg"; then
+            die "gagal memasang bahan $_pkg. Cek koneksi internet dan feed opkg router, lalu coba lagi. Pemasangan dibatalkan, versi lama tetap jalan."
+        fi
+    done
+    hash -r 2>/dev/null || true
+    # Pastikan perintahnya benar-benar ada sesudah dipasang.
+    for _pair in $DEPS; do
+        _cmd=${_pair%%:*}; _pkg=${_pair##*:}
+        command -v "$_cmd" >/dev/null 2>&1 || \
+            die "bahan $_pkg sudah dipasang tetapi perintah $_cmd tetap tidak ada. Pemasangan dibatalkan, versi lama tetap jalan."
+    done
+    say "Bahan lengkap, lanjut memasang Isolir Pelanggan."
 }
 
 installed_version() {
@@ -233,6 +287,7 @@ fetch_release() {
 
 # --- pasang .ipk Release terbaru ---
 install_latest() {
+    ensure_deps
     fetch_release
     say "Release terbaru: $TAG (arsitektur $ARCH, file $ASSET)"
     TMP_IPK="/tmp/$ASSET"
