@@ -24,11 +24,22 @@
 # tetap utuh karena file konfigurasi (conffiles)
 # dipertahankan opkg. Gagal unduh/SHA/opkg: berhenti dan
 # versi lama tetap jalan. Aman dijalankan berulang.
-# Bila versi paket sama (opkg menjawab "up to date"
-# sehingga postinst tidak jalan lagi), logo shortcut
-# atas dipasang ulang memakai navbar-shortcut.sh milik
-# isolir yang idempoten; --force-reinstall hanya dipakai
-# bila skrip itu hilang atau gagal dijalankan.
+# Bila pada jalur unduhan (update/reinstall/install yang
+# mengunduh .ipk Release) versi paket sama sehingga opkg
+# menjawab "up to date", isi paket yang baru diunduh dan
+# terverifikasi SHA tetap dipasang ulang dengan
+# --force-reinstall: nomor versi sama belum tentu isinya
+# sama, karena isi .ipk Release bisa diperbarui tanpa
+# ganti nomor versi. Dengan begitu isi terbaru benar-
+# benar diterapkan dan postinst jalan lagi, termasuk
+# logo shortcut atas; data pelanggan tetap utuh lewat
+# conffiles. Bila --force-reinstall gagal, pemasangan
+# berhenti dengan pesan jujur bahwa isi baru belum
+# terpasang dan versi lama tetap jalan.
+# Jalur install saat sudah terpasang TANPA unduhan tidak
+# memasang ulang paket: hanya logo shortcut atas yang
+# dipastikan memakai navbar-shortcut.sh milik isolir
+# yang idempoten, lalu pengguna diarahkan ke update.
 #
 # Hanya memakai wget + opkg bawaan OpenWrt (ash/BusyBox).
 # Bahan yang dibutuhkan installer + isolir (wget-ssl,
@@ -308,14 +319,15 @@ fetch_release() {
     rm -f "$TMP_JSON"; TMP_JSON=""
 }
 
-# --- logo shortcut atas saat versi paket sama ---
-# opkg menjawab "up to date" dan postinst tidak jalan
-# lagi, jadi shortcut yang sebelumnya gagal ditulis
-# tidak akan terpasang sendiri. Jalankan ulang skrip
-# shortcut milik isolir (idempoten, tidak menyentuh
-# data pelanggan). --force-reinstall .ipk yang sama
-# hanya cadangan bila skrip itu hilang/gagal jalan,
-# karena postinst juga me-restart layanan isolir.
+# --- logo shortcut atas tanpa unduhan paket ---
+# Hanya untuk jalur install saat sudah terpasang TANPA
+# mengunduh .ipk: postinst tidak jalan lagi, jadi
+# shortcut yang sebelumnya gagal ditulis tidak akan
+# terpasang sendiri. Jalankan ulang skrip shortcut
+# milik isolir (idempoten, tidak menyentuh data
+# pelanggan). Isi paket tidak diubah di jalur ini;
+# untuk memasang isi Release terbaru pengguna
+# diarahkan ke perintah update.
 # Kembali 0 bila shortcut terpasang, 1 bila tetap gagal
 # (dilaporkan jujur, paketnya sendiri tetap terpasang).
 ensure_top_shortcut() {
@@ -331,8 +343,7 @@ ensure_top_shortcut() {
         esac
         if [ "$_src" = "0" ]; then
             # Skrip jalan tetapi shortcut dilewati (mis.
-            # tema LuCI tidak dikenal); memasang ulang
-            # paket yang sama tidak akan mengubah hasil.
+            # tema LuCI tidak dikenal).
             err "PERINGATAN: logo shortcut atas tetap belum terpasang. Menu Isolir Pelanggan tetap ada di Network > Isolir Pelanggan."
             return 1
         fi
@@ -340,17 +351,34 @@ ensure_top_shortcut() {
     else
         err "Skrip logo shortcut atas tidak ditemukan."
     fi
-    if [ -z "$TMP_IPK" ] || [ ! -f "$TMP_IPK" ]; then
-        err "PERINGATAN: logo shortcut atas tetap belum terpasang. Jalankan perintah update supaya paket dipasang ulang. Menu Isolir Pelanggan tetap ada di Network > Isolir Pelanggan."
-        return 1
-    fi
-    say "Mencoba memasang ulang paket dengan --force-reinstall..."
+    err "PERINGATAN: logo shortcut atas tetap belum terpasang. Jalankan perintah update supaya paket dipasang ulang. Menu Isolir Pelanggan tetap ada di Network > Isolir Pelanggan."
+    return 1
+}
+
+# --- pasang ulang isi paket versi sama (jalur unduhan) ---
+# opkg menjawab "up to date" karena nomor versi sama,
+# padahal isi .ipk Release bisa sudah diperbarui tanpa
+# ganti nomor versi; tanpa langkah ini update terlihat
+# selesai tetapi isi lama tetap yang jalan dan postinst
+# tidak jalan. Pasang ulang paksa paket yang baru
+# diunduh dan terverifikasi SHA itu supaya isi terbaru
+# benar-benar diterapkan dan postinst jalan lagi,
+# termasuk logo shortcut atas. Data pelanggan tetap
+# utuh karena conffiles dipertahankan opkg.
+# Kembali 0 bila isi baru terpasang tanpa peringatan
+# shortcut, 1 bila isi baru terpasang tetapi postinst
+# memberi peringatan shortcut (akhir SELESAI DENGAN
+# PERINGATAN). Bila --force-reinstall gagal: berhenti
+# jujur, isi baru belum terpasang, versi lama tetap
+# jalan, tanpa klaim SELESAI.
+reinstall_same_version() {
+    say "Versi paket sama dengan yang terpasang, tetapi isi paket Release bisa sudah diperbarui. Memasang ulang isi paket $TAG dengan --force-reinstall supaya isi terbaru benar-benar diterapkan (data pelanggan tetap utuh)..."
     _flog=$(opkg install --force-reinstall "$TMP_IPK" 2>&1); _frc=$?
     [ -n "$_flog" ] && printf '%s\n' "$_flog"
     if [ "$_frc" != "0" ]; then
-        err "PERINGATAN: pemasangan ulang paket gagal, logo shortcut atas tetap belum terpasang. Menu Isolir Pelanggan tetap ada di Network > Isolir Pelanggan."
-        return 1
+        die "pemasangan ulang isi paket $TAG (--force-reinstall) gagal, isi baru belum terpasang. Versi lama tetap jalan dan data pelanggan tetap utuh. Cek pesan opkg di atas, lalu coba lagi perintah update."
     fi
+    say "Isi paket $TAG versi sama selesai dipasang ulang."
     case "$_flog" in
         *PERINGATAN:*shortcut*|*"Shortcut atas dilewati"*)
             err "PERINGATAN: logo shortcut atas tetap belum terpasang. Menu Isolir Pelanggan tetap ada di Network > Isolir Pelanggan."
@@ -400,7 +428,11 @@ install_latest() {
     _shortcut_warn=0
     case "$_log" in
         *"is up to date"*)
-            ensure_top_shortcut || _shortcut_warn=1
+            # Nomor versi sama belum tentu isi sama:
+            # pasang ulang isi paket unduhan ini, jangan
+            # hanya memastikan shortcut. Gagal di sini
+            # berhenti jujur di dalam fungsi itu.
+            reinstall_same_version || _shortcut_warn=1
             ;;
     esac
     rm -f "$TMP_IPK"; TMP_IPK=""
