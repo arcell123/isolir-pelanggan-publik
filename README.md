@@ -4,6 +4,11 @@ Menu LuCI **Isolir Pelanggan** untuk OpenWrt: pelanggan yang belum bayar dikelom
 
 Dibuat untuk pengelola WiFi RT/RW Net yang melayani pelanggan rumahan dari satu router OpenWrt, tanpa server billing terpisah. Semua data tersimpan di router itu sendiri.
 
+## Pembaruan v72
+
+- **Filter kelompok Trafik Realtime diperbaiki** — memilih kelompok di Trafik Realtime kini benar-benar hanya menampilkan perangkat kelompok itu. Sebelumnya keterangan jumlahnya sudah benar, tetapi semua baris tetap tampil karena gaya tabel menimpa baris tersaring. Pencarian nama/IP/kelompok dan filter kelompok bekerja bersama, pilihan Semua kelompok menampilkan semua, dan keterangan jumlah cocok dengan baris yang tampil.
+- **Keterangan versi v72** tampil di judul menu.
+
 ## Pembaruan v71
 
 - **Trafik LAN br-lan masuk otomatis ke Total Global** — trafik keseluruhan interface **br-lan** (seperti vnStat) dijumlahkan otomatis ke semua lini Ringkasan Pemakaian Kuota dan Riwayat Total Global, jadi totalnya cocok dengan vnStat. Tampilan utama bersih tanpa tulisan br-lan; riwayat per pelanggan tetap bersih, tidak tercampur. Hitungan mulai sejak fitur ini pertama terpasang, tanpa mengubah riwayat lama.
@@ -56,10 +61,10 @@ Dibuat untuk pengelola WiFi RT/RW Net yang melayani pelanggan rumahan dari satu 
 | File | Untuk router |
 |---|---|
 | `install.sh` | Installer dari terminal, otomatis sesuai arsitektur router |
-| `isolir-x86-v71.ipk` | x86_64 (mis. mini PC Lenovo) — terbaru |
-| `isolir-hg680p-v71.ipk` | aarch64_generic (mis. STB HG680P) — terbaru |
-| `isolir-x86-v70.ipk` | x86_64 — versi sebelumnya |
-| `isolir-hg680p-v70.ipk` | aarch64_generic — versi sebelumnya |
+| `isolir-x86-v72.ipk` | x86_64 (mis. mini PC Lenovo) — terbaru |
+| `isolir-hg680p-v72.ipk` | aarch64_generic (mis. STB HG680P) — terbaru |
+| `isolir-x86-v71.ipk` | x86_64 — versi sebelumnya |
+| `isolir-hg680p-v71.ipk` | aarch64_generic — versi sebelumnya |
 
 Kedua paket berisi data kosong: tanpa pelanggan, kelompok, perangkat, MAC, nomor WA, maupun limit. Riwayat kuota dan riwayat speedtest juga kosong.
 
@@ -111,7 +116,7 @@ Catatan: bila `wget` di router gagal karena sertifikat TLS (paket ca-bundle tida
 2. Salin file `.ipk` yang sesuai arsitektur router ke router, lalu pasang dengan opkg:
 
    ```sh
-   opkg install isolir-x86-v71.ipk
+   opkg install isolir-x86-v72.ipk
    ```
 
    Ganti nama file sesuai router kamu. Bila opkg menolak karena file bentrok, tambahkan `--force-overwrite`.
