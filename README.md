@@ -21,6 +21,7 @@ Dibuat untuk pengelola WiFi RT/RW Net yang melayani pelanggan rumahan dari satu 
 - **Live Trafik + Ranking bisa pinch zoom in/out**, geser kanan-kiri, dan kolom nama perangkat beku di kiri (di Ranking nomor + nama), latar kolom beku natural mengikuti tema terang/gelap. Mode desktop fungsinya sama seperti mode HP.
 - **Tabel kuota pas selebar layar** pada browser 100% mode HP: legenda Download tidak terpotong, bar Upload/Download rapi di dalam kolomnya.
 - Perbaikan tampilan tema Argon mode desktop: sidebar tidak lagi menimpa isi menu Isolir Pelanggan saat pertama dibuka.
+- **Trafik LAN masuk riwayat global** — trafik keseluruhan interface **br-lan** (seperti vnStat) dijumlahkan otomatis ke semua lini Ringkasan Pemakaian Kuota dan Riwayat Total Global, jadi totalnya cocok dengan vnStat. Bagian yang bukan perangkat pelanggan tercatat tampil sebagai baris kecil **br-lan** di Ringkasan dan keterangan kecil di kolom Total riwayat; riwayat per pelanggan tetap bersih, tidak tercampur. Hitungan mulai sejak fitur ini pertama terpasang, tanpa mengubah riwayat lama.
 - Data tetap sama, dari satu database kanonis yang sama.
 
 ## Fitur utama
