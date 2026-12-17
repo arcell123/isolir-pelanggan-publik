@@ -1,0 +1,378 @@
+#!/bin/sh
+# ============================================================
+# Isolir Pelanggan - installer dari terminal OpenWrt
+#
+# Pasang / update / reinstall / uninstall langsung dari
+# terminal router, tanpa menyalin file .ipk manual:
+#
+#   wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh
+#   wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s install
+#   wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s update
+#   wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s reinstall
+#   wget -O - https://raw.githubusercontent.com/arcell123/isolir-pelanggan-publik/main/install.sh | sh -s uninstall
+#
+# Tanpa argumen: menu pilihan bila terminal interaktif,
+# selain itu langsung install.
+#
+# Cara kerja: arsitektur router terdeteksi otomatis
+# (x86_64 atau aarch64_generic/STB HG680P) dan file .ipk
+# yang cocok dipilih sendiri, pengguna tidak perlu memilih
+# manual. Lalu ambil Release terbaru dari
+# GitHub arcell123/isolir-pelanggan-publik, unduh .ipk yang
+# cocok ke /tmp, verifikasi SHA-256 terhadap digest GitHub
+# bila tersedia, lalu pasang dengan opkg. Data pelanggan
+# tetap utuh karena file konfigurasi (conffiles)
+# dipertahankan opkg. Gagal unduh/SHA/opkg: berhenti dan
+# versi lama tetap jalan. Aman dijalankan berulang.
+#
+# Hanya memakai wget + opkg bawaan OpenWrt (ash/BusyBox).
+# Bila wget gagal karena sertifikat TLS (ca-bundle tidak
+# terpasang), unduhan dicoba lagi dengan
+# --no-check-certificate dan diberi peringatan; file .ipk
+# tetap diverifikasi SHA-256 terhadap digest GitHub.
+# ============================================================
+
+REPO="arcell123/isolir-pelanggan-publik"
+API_URL="https://api.github.com/repos/$REPO/releases/latest"
+PKG="isolasi"
+UA="Isolir-Pelanggan-installer"
+RELEASE_FILE="${ISOLIR_RELEASE_FILE:-/etc/openwrt_release}"
+TTY_DEV="${ISOLIR_INSTALLER_TTY:-/dev/tty}"
+
+TAG=""; ASSET=""; DL_URL=""; DIGEST=""; ARCH=""
+TMP_JSON=""; TMP_IPK=""; TTY_OK=0
+
+say() { printf '%s\n' "$*"; }
+err() { printf '%s\n' "$*" >&2; }
+die() { err "GAGAL: $*"; exit 1; }
+
+cleanup() {
+    [ -n "$TMP_JSON" ] && rm -f "$TMP_JSON"
+    [ -n "$TMP_IPK" ] && rm -f "$TMP_IPK"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+usage() {
+    say "Isolir Pelanggan - installer terminal OpenWrt"
+    say ""
+    say "Pakai: sh install.sh [install|update|reinstall|uninstall]"
+    say ""
+    say "  install    pasang versi terbaru (bila sudah terpasang, diarahkan ke update)"
+    say "  update     pasang Release terbaru menimpa yang lama, data pelanggan utuh"
+    say "  reinstall  uninstall lalu install lagi"
+    say "  uninstall  hapus paket (data konfigurasi tidak dihapus paksa)"
+    say ""
+    say "Tanpa argumen: menu pilihan bila interaktif, selain itu install."
+}
+
+# --- terminal interaktif (stdin bisa pipa dari wget) ---
+ensure_tty() {
+    [ "$TTY_OK" = "1" ] && return 0
+    # Probe di subshell dulu: membuka /dev/tty tanpa sesi
+    # terminal gagal, dan kegagalan redirect pada exec di
+    # ash bisa menghentikan skrip.
+    [ -e "$TTY_DEV" ] || return 1
+    if (exec 3<>"$TTY_DEV") 2>/dev/null; then
+        exec 3<>"$TTY_DEV"
+        TTY_OK=1
+        return 0
+    fi
+    return 1
+}
+
+ask() { # <pertanyaan> -> jawaban di ASK_REPLY; 1 bila tidak interaktif
+    ASK_REPLY=""
+    ensure_tty || return 1
+    printf '%s' "$1" >&3
+    IFS= read -r ASK_REPLY <&3 || return 1
+    return 0
+}
+
+confirm() { # <pertanyaan> -> 0 ya / 1 tidak; non-interaktif dianggap ya
+    if ask "$1 [y/N] "; then
+        case "$ASK_REPLY" in
+            y|Y|ya|Ya|YA) return 0 ;;
+            *) return 1 ;;
+        esac
+    fi
+    return 0
+}
+
+# --- pemeriksaan dasar ---
+check_env() {
+    [ "$(id -u 2>/dev/null)" = "0" ] || \
+        die "jalankan sebagai root di terminal OpenWrt."
+    command -v opkg >/dev/null 2>&1 || \
+        die "opkg tidak ditemukan. Skrip ini untuk OpenWrt dengan opkg."
+    command -v wget >/dev/null 2>&1 || \
+        die "wget tidak ditemukan. Pasang dulu: opkg update && opkg install wget-ssl"
+}
+
+installed_version() {
+    opkg status "$PKG" 2>/dev/null | \
+        sed -n 's/^Version:[[:space:]]*//p' | head -1
+}
+
+is_installed() {
+    [ -n "$(installed_version)" ]
+}
+
+# --- arsitektur ---
+detect_arch() {
+    _a=$(sed -n "s/^DISTRIB_ARCH='\(.*\)'.*/\1/p" \
+        "$RELEASE_FILE" 2>/dev/null | head -1)
+    case "$_a" in
+        x86_64|aarch64_generic) ARCH="$_a"; return 0 ;;
+    esac
+    _a=$(opkg print-architecture 2>/dev/null | \
+        awk '$2 == "x86_64" || $2 == "aarch64_generic" { print $2; exit }')
+    case "$_a" in
+        x86_64|aarch64_generic) ARCH="$_a"; return 0 ;;
+    esac
+    case "$(uname -m 2>/dev/null)" in
+        x86_64) ARCH="x86_64"; return 0 ;;
+        aarch64) ARCH="aarch64_generic"; return 0 ;;
+    esac
+    ARCH="${_a:-tidak dikenal}"
+    return 1
+}
+
+# --- unduhan ---
+fetch() { # <url> <file tujuan> <timeout detik>
+    if wget -q -T "$3" -U "$UA" -O "$2" "$1" 2>/dev/null; then
+        return 0
+    fi
+    # OpenWrt tanpa ca-bundle gagal verifikasi TLS. Coba
+    # lagi tanpa cek sertifikat; .ipk tetap diverifikasi
+    # SHA-256 terhadap digest GitHub sesudahnya.
+    if wget -q -T "$3" -U "$UA" --no-check-certificate \
+            -O "$2" "$1" 2>/dev/null; then
+        err "Catatan: unduhan memakai --no-check-certificate (sertifikat TLS tidak bisa diverifikasi di router ini)."
+        return 0
+    fi
+    return 1
+}
+
+# --- Release terbaru GitHub ---
+parse_release() { # <file json> -> isi TAG/ASSET/DL_URL/DIGEST
+    TAG=""; ASSET=""; DL_URL=""; DIGEST=""
+    case "$ARCH" in
+        x86_64) _suf="x86" ;;
+        aarch64_generic) _suf="hg680p" ;;
+        *) return 1 ;;
+    esac
+    if command -v jsonfilter >/dev/null 2>&1; then
+        TAG=$(jsonfilter -i "$1" -e '$.tag_name' 2>/dev/null)
+    fi
+    [ -n "$TAG" ] || TAG=$(sed -n \
+        's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+        "$1" 2>/dev/null | head -1)
+    case "$TAG" in
+        v[0-9]*) ;;
+        *) return 1 ;;
+    esac
+    case "${TAG#v}" in
+        ''|*[!0-9.]*|.*|*.|*..*) return 1 ;;
+    esac
+    ASSET="isolir-$_suf-$TAG.ipk"
+    if command -v jsonfilter >/dev/null 2>&1; then
+        _i=0
+        while [ "$_i" -lt 30 ]; do
+            _n=$(jsonfilter -i "$1" -e "$.assets[$_i].name" 2>/dev/null)
+            [ -n "$_n" ] || break
+            if [ "$_n" = "$ASSET" ]; then
+                DL_URL=$(jsonfilter -i "$1" \
+                    -e "$.assets[$_i].browser_download_url" 2>/dev/null)
+                DIGEST=$(jsonfilter -i "$1" \
+                    -e "$.assets[$_i].digest" 2>/dev/null)
+                break
+            fi
+            _i=$((_i + 1))
+        done
+    fi
+    [ -n "$DL_URL" ] || DL_URL=$(grep -o \
+        "https://github.com/$REPO/releases/download/$TAG/$ASSET" \
+        "$1" 2>/dev/null | head -1)
+    [ -n "$DIGEST" ] || DIGEST=$(awk -v RS='"name":' \
+        -v asset="\"$ASSET\"" '
+        index($0, asset) == 1 || index($0, " " asset) == 1 {
+            if (match($0, /"digest"[[:space:]]*:[[:space:]]*"sha256:[0-9a-f]+"/)) {
+                d = substr($0, RSTART, RLENGTH)
+                sub(/.*sha256:/, "", d); sub(/".*/, "", d)
+                print "sha256:" d; exit
+            }
+        }' "$1" 2>/dev/null)
+    # Hanya terima URL download resmi repository ini.
+    [ "$DL_URL" = \
+        "https://github.com/$REPO/releases/download/$TAG/$ASSET" ] \
+        || return 1
+    case "$DIGEST" in
+        sha256:[0-9a-f][0-9a-f]*) DIGEST=${DIGEST#sha256:} ;;
+        *) DIGEST="" ;;
+    esac
+    case "$DIGEST" in *[!0-9a-f]*) DIGEST="" ;; esac
+    [ "${#DIGEST}" = "64" ] || DIGEST=""
+    return 0
+}
+
+fetch_release() {
+    detect_arch || die "arsitektur router ini ($ARCH) belum ada paketnya. Yang tersedia x86_64 dan aarch64_generic (STB HG680P)."
+    say "Arsitektur terdeteksi otomatis: $ARCH"
+    TMP_JSON=$(mktemp /tmp/isolir-installer.XXXXXX) || \
+        die "tidak bisa membuat file sementara di /tmp."
+    say "Memeriksa Release terbaru di GitHub..."
+    if ! fetch "$API_URL" "$TMP_JSON" 25 || [ ! -s "$TMP_JSON" ]; then
+        die "router tidak bisa menjangkau GitHub. Cek koneksi internet router, lalu coba lagi."
+    fi
+    parse_release "$TMP_JSON" || \
+        die "jawaban GitHub tidak dikenali atau paket untuk arsitektur $ARCH tidak ada di Release terbaru."
+    rm -f "$TMP_JSON"; TMP_JSON=""
+}
+
+# --- pasang .ipk Release terbaru ---
+install_latest() {
+    fetch_release
+    say "Release terbaru: $TAG (arsitektur $ARCH, file $ASSET)"
+    TMP_IPK="/tmp/$ASSET"
+    rm -f "$TMP_IPK"
+    say "Mengunduh $ASSET..."
+    if ! fetch "$DL_URL" "$TMP_IPK" 180 || [ ! -s "$TMP_IPK" ]; then
+        die "gagal mengunduh $ASSET dari GitHub. Pemasangan dibatalkan, versi lama tetap jalan."
+    fi
+    if [ -n "$DIGEST" ]; then
+        command -v sha256sum >/dev/null 2>&1 || \
+            die "sha256sum tidak ada, file unduhan tidak bisa diverifikasi. Pemasangan dibatalkan."
+        _sha=$(sha256sum "$TMP_IPK" 2>/dev/null | awk '{print $1}')
+        if [ "$_sha" != "$DIGEST" ]; then
+            die "SHA-256 file unduhan tidak cocok dengan GitHub. Pemasangan dibatalkan demi keamanan, versi lama tetap jalan."
+        fi
+        say "SHA-256 cocok dengan digest GitHub."
+    else
+        err "Catatan: GitHub tidak menyediakan digest SHA-256 untuk file ini, verifikasi dilewati."
+    fi
+    say "Memasang dengan opkg..."
+    _log=$(opkg install "$TMP_IPK" 2>&1); _rc=$?
+    if [ "$_rc" != "0" ]; then
+        case "$_log" in
+            *"already provided"*|*conflict*|*Conflict*|*"file clash"*)
+                say "Ada file bentrok, mencoba lagi dengan --force-overwrite..."
+                _log=$(opkg install --force-overwrite "$TMP_IPK" 2>&1)
+                _rc=$?
+                ;;
+        esac
+    fi
+    printf '%s\n' "$_log"
+    [ "$_rc" = "0" ] || \
+        die "opkg gagal memasang $TAG. Pemasangan dibatalkan, versi lama tetap jalan."
+    rm -f "$TMP_IPK"; TMP_IPK=""
+    # Menu LuCI baru harus terbaca tanpa sisa cache lama.
+    rm -f /tmp/luci-indexcache /tmp/luci-indexcache.* 2>/dev/null
+    rm -rf /tmp/luci-modulecache 2>/dev/null
+    _ver=$(installed_version)
+    say ""
+    say "SELESAI. Isolir Pelanggan $TAG terpasang${_ver:+ (paket versi $_ver)}."
+    say "Tutup tab LuCI lalu buka lagi, masuk ke Network > Isolir Pelanggan."
+    say "Data pelanggan tetap utuh."
+}
+
+do_install() {
+    if is_installed; then
+        say "Isolir Pelanggan sudah terpasang (paket versi $(installed_version))."
+        say "Untuk memasang Release terbaru, jalankan perintah update:"
+        say "  wget -O - https://raw.githubusercontent.com/$REPO/main/install.sh | sh -s update"
+        return 0
+    fi
+    install_latest
+}
+
+do_update() {
+    if is_installed; then
+        say "Versi terpasang sekarang: paket $(installed_version). Data pelanggan tetap utuh."
+    else
+        say "Isolir Pelanggan belum terpasang, memasang Release terbaru."
+    fi
+    install_latest
+}
+
+do_uninstall() { # <tanpa konfirmasi: 1>
+    if ! is_installed; then
+        say "Isolir Pelanggan tidak terpasang, tidak ada yang dihapus."
+        return 0
+    fi
+    if [ "$1" != "1" ]; then
+        confirm "Hapus paket Isolir Pelanggan? Data konfigurasi tidak dihapus paksa." || {
+            say "Dibatalkan."
+            return 0
+        }
+    fi
+    say "Menghapus paket $PKG..."
+    _log=$(opkg remove "$PKG" 2>&1); _rc=$?
+    printf '%s\n' "$_log"
+    [ "$_rc" = "0" ] || die "opkg gagal menghapus paket $PKG."
+    rm -f /tmp/luci-indexcache /tmp/luci-indexcache.* 2>/dev/null
+    rm -rf /tmp/luci-modulecache 2>/dev/null
+    say "SELESAI. Paket Isolir Pelanggan terhapus."
+    say "Data konfigurasi tidak dihapus paksa; memasang lagi akan memakai data lama."
+    say "Tutup tab LuCI lalu buka lagi."
+}
+
+do_reinstall() {
+    do_uninstall 1
+    install_latest
+}
+
+show_menu() {
+    ensure_tty || return 1
+    {
+        say ""
+        say "Isolir Pelanggan - installer terminal OpenWrt"
+        if is_installed; then
+            say "Terpasang: paket versi $(installed_version)"
+        else
+            say "Belum terpasang."
+        fi
+        say ""
+        say "  1) Install"
+        say "  2) Update"
+        say "  3) Reinstall"
+        say "  4) Uninstall"
+        say "  0) Keluar"
+        say ""
+    } >&3
+    ask "Pilih [0-4]: " || return 1
+    case "$ASK_REPLY" in
+        1) do_install ;;
+        2) do_update ;;
+        3) do_reinstall ;;
+        4) do_uninstall 0 ;;
+        0) say "Keluar." ;;
+        *) err "Pilihan tidak dikenal: $ASK_REPLY"; return 1 ;;
+    esac
+}
+
+main() {
+    case "${1:-}" in
+        install) check_env; do_install ;;
+        update) check_env; do_update ;;
+        reinstall) check_env; do_reinstall ;;
+        uninstall) check_env; do_uninstall 0 ;;
+        -h|--help|help) usage ;;
+        "")
+            check_env
+            if ensure_tty; then
+                show_menu
+            else
+                do_install
+            fi
+            ;;
+        *)
+            err "Perintah tidak dikenal: $1"
+            usage >&2
+            return 1
+            ;;
+    esac
+}
+
+main "$@"
